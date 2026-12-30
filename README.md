@@ -5,6 +5,12 @@
 
 [Download the mod | 下载模组](https://github.com/Xiaoge-Zhang/easy-red-2-bayonet-charge/releases/download/v0.2.2-beta.1/BayonetCharge-PublicBeta1-0.2.2-win-x64.zip)
 
+<p align="center">
+  <img src="docs/H10633.jpg" width="460" alt="A British infantryman wearing a gas mask advances through smoke with a fixed bayonet.">
+  <br>
+  <sub>Photo / 照片 · Lt E. G. Malindine, War Office · <a href="https://commons.wikimedia.org/wiki/File:The_British_Army_in_Britain,_1941_H10633.jpg">Imperial War Museums, H 10633</a> · 1941</sub>
+</p>
+
 ---
 
 ## English
