@@ -3,7 +3,7 @@
 **Public Beta 1 — v0.2.2**  
 *English & Chinese Description | 中英文介绍*
 
-[Download the mod | 下载模组](https://github.com/Xiaoge-Zhang/easy-red-2-bayonet-charge/releases/download/v0.2.2-beta.1/BayonetCharge-PublicBeta1-0.2.2-win-x64.zip) · [Watch the demo on YouTube | 观看演示视频](https://youtu.be/qvYhQAbnOR8)
+[Download the mod | 下载模组](https://github.com/Xiaoge-Zhang/easy-red-2-bayonet-charge/releases/download/v0.2.2-beta.1/BayonetCharge-PublicBeta1-0.2.2-win-x64.zip) · [Watch the demo on YouTube | 观看演示视频](https://youtu.be/VlD4ej3Fpz4)
 
 <p align="center">
   <img src="docs/H10633.jpg" width="460" alt="A British infantryman wearing a gas mask advances through smoke with a fixed bayonet.">
