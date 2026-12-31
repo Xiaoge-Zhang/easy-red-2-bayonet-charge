@@ -1,9 +1,9 @@
 # Bayonet Charge | 刺刀冲锋
 
-**Public Beta 1 — v0.2.2**  
+**Public Beta 2 — v0.6.10**  
 *English & Chinese Description | 中英文介绍*
 
-[Download the mod | 下载模组](https://github.com/Xiaoge-Zhang/easy-red-2-bayonet-charge/releases/download/v0.2.2-beta.1/BayonetCharge-PublicBeta1-0.2.2-win-x64.zip) · [Watch the demo on YouTube | 观看演示视频](https://youtu.be/VlD4ej3Fpz4)
+[Download the mod | 下载模组](https://github.com/Xiaoge-Zhang/easy-red-2-bayonet-charge/releases/download/v0.6.10-beta.2/BayonetCharge-PublicBeta2-0.6.10-win-x64.zip) · [Watch the original gameplay demo | 观看初版实机演示](https://youtu.be/VlD4ej3Fpz4)
 
 <p align="center">
   <img src="docs/H10633.jpg" width="460" alt="A British infantryman wearing a gas mask advances through smoke with a fixed bayonet.">
@@ -23,11 +23,19 @@ Inspired by Battlefield 1, this mod introduces a dedicated bayonet charge mechan
 
 Fix your bayonet, let out a battle cry, and charge!
 
+### 【What's new in Public Beta 2】
+
+- **Standing enemies** turn toward you and recoil as you thrust. Your final step and both hands accelerate together. The enemy starts to fall on impact while you pull the bayonet free.
+- **First-person view** keeps the weapon lower and closer to the center of the screen. A brief camera dip emphasizes contact. In third person, the shoulders follow through as the weapon stops.
+- **Crouching and prone enemies** are easier to reach thanks to a narrow extension below the normal hit zone. Their reactions depend on their stance. The full two-handed finishing animation is currently most developed against standing enemies.
+
+**Updating from an earlier version?** Close the game. Replace only `BepInEx\plugins\ER2BayonetCharge.dll` with the copy in the new ZIP. Keep your existing settings and BepInEx installation. Leave just one copy of the plugin in the plugins folder.
+
 ### 【Features】
 
 - **Bayonet Charge** — Accelerate up to 135% of normal sprint speed, trading some maneuverability for speed.
 - **Lethal Impact** — Instantly kill the first enemy soldier struck by your bayonet.
-- **Finishing Animation** — Pull your bayonet out of the fallen enemy after a successful charge.
+- **Finishing Animation** — Step into a two-handed thrust, feel the weapon stop at impact, then pull it free.
 - **Faction-Specific Battle Cries** — Your soldier will shout in their native language when initiating a charge.
 - **Weapon Animations** — Lower your weapon and point your bayonet forward while charging.
 - **First- and Third-Person Support** — Experience the charge from either perspective.
@@ -80,9 +88,9 @@ If you have already installed my [Artillery Crew](https://github.com/Xiaoge-Zhan
 
 ### 【Installation】
 
-1. [Download this mod's ZIP file](https://github.com/Xiaoge-Zhang/easy-red-2-bayonet-charge/releases/download/v0.2.2-beta.1/BayonetCharge-PublicBeta1-0.2.2-win-x64.zip).
+1. [Download this mod's ZIP file](https://github.com/Xiaoge-Zhang/easy-red-2-bayonet-charge/releases/download/v0.6.10-beta.2/BayonetCharge-PublicBeta2-0.6.10-win-x64.zip).
 2. Right-click Easy Red 2 in your Steam Library and select **Manage → Browse local files**.
-3. Drag the `BepInEx` folder from the downloaded archive into your game directory and merge the folders.
+3. Close the game, then merge the `BepInEx` folder from the downloaded ZIP into your game directory.
 4. Launch the game and enjoy!
 
 The final installation path should be `Easy Red 2\BepInEx\plugins\ER2BayonetCharge.dll`.
@@ -99,7 +107,7 @@ This mod was designed by the author, coded by AI (OpenAI Codex), and tested thro
 
 ---
 
-**Current Version**　Public Beta 1 (0.2.2)  
+**Current Version**　Public Beta 2 (0.6.10)  
 **Tested Game Version**　Easy Red 2 v2.1.2  
 **Platform**　Steam | Windows 64-bit | Single Player
 
@@ -117,11 +125,19 @@ Good luck on the battlefield!
 
 装上刺刀，发出战吼，冲锋！
 
+### 【第二次公开测试版更新内容】
+
+- **站立目标**会转身面对你，并在刺刀命中时向后倒下。冲锋的最后一步与双手突刺同步加速，敌人倒下的同时，你的士兵会拔出刺刀。
+- **第一人称视角**下，持枪位置降低，突刺方向更接近画面中央。命中时镜头会轻微下沉。第三人称视角下，枪身顿住后，士兵的肩膀会随惯性继续前移。
+- **蹲姿和卧姿目标**更容易被刺刀命中。命中判定在原有范围下方增加了一条较窄的区域，敌人的受击动作也会随姿态变化。目前站立目标的双手突刺动作最为完整。
+
+**从旧版升级**　先退出游戏，仅用新版压缩包中的同名文件替换 `BepInEx\plugins\ER2BayonetCharge.dll`。保留现有设置和 BepInEx。请勿在 plugins 文件夹内同时保留新旧两版插件。
+
 ### 【模组功能】
 
 - **刺刀冲锋** —— 冲锋速度最高可达正常奔跑速度的135%，代价是略微降低转向速度。
 - **一击毙命** —— 直接击杀刺刀命中的第一名敌方士兵。
-- **处决动画** —— 成功命中敌人后，士兵会将刺刀从倒下的敌人身上拔出。
+- **处决动画** —— 士兵向前踏步，双手持枪突刺。刺刀命中时枪身会顿住，随后士兵拔出刺刀。
 - **阵营专属战吼** —— 发起冲锋时，士兵会使用所属阵营的原版冲锋语音。
 - **专属持枪姿势** —— 冲锋时，士兵会将枪身放平，刺刀指向前方。
 - **支持第一及第三人称** —— 两种视角下均可使用刺刀冲锋。
@@ -174,9 +190,9 @@ Good luck on the battlefield!
 
 ### 【模组安装】
 
-1. [下载本模组的压缩包](https://github.com/Xiaoge-Zhang/easy-red-2-bayonet-charge/releases/download/v0.2.2-beta.1/BayonetCharge-PublicBeta1-0.2.2-win-x64.zip)。
+1. [下载本模组的压缩包](https://github.com/Xiaoge-Zhang/easy-red-2-bayonet-charge/releases/download/v0.6.10-beta.2/BayonetCharge-PublicBeta2-0.6.10-win-x64.zip)。
 2. 在 Steam 游戏库中右键点击 Easy Red 2，选择 **管理 → 浏览本地文件**。
-3. 将压缩包内的 `BepInEx` 文件夹拖入游戏根目录，合并同名文件夹。
+3. 关闭游戏，将压缩包内的 `BepInEx` 文件夹拖入游戏根目录，合并同名文件夹。
 4. 启动游戏，享受战斗！
 
 安装完成后，文件路径应为 `Easy Red 2\BepInEx\plugins\ER2BayonetCharge.dll`。
@@ -193,7 +209,7 @@ Good luck on the battlefield!
 
 ---
 
-**当前版本**　Public Beta 1（0.2.2）  
+**当前版本**　Public Beta 2（0.6.10）  
 **测试游戏版本**　Easy Red 2 v2.1.2  
 **运行平台**　Steam | Windows 64位 | 单人游戏
 

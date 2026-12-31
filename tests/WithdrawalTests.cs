@@ -15,6 +15,7 @@ public class AnimationOverrideLayer
 {
     public BakedAnimationData animData;
     public float startTime, duration;
+    public Vector3 pos_weight, rot_weight;
     public float AnimationTime => Time.time - startTime;
     public bool IsActive => AnimationTime < duration;
 }
@@ -31,7 +32,8 @@ public partial class FPSGunManager
             pos.sqrMagnitude != 3f || rot.sqrMagnitude != 3f || fadeIn != 0 || fadeOut != .2f)
             throw new InvalidOperationException("Unexpected FPS bayonet layer");
         ++plays;
-        activeOverrides.Add(new() { animData = clip, startTime = Time.time, duration = length });
+        activeOverrides.Add(new() { animData = clip, startTime = Time.time, duration = length,
+            pos_weight = pos, rot_weight = rot });
         return length;
     }
 }
@@ -62,7 +64,7 @@ namespace UnityEngine
         { fullPathHash = state, normalizedTime = lastOffset / .883333f };
         public void CrossFadeInFixedTime(int hash, float fade, int layer, float offset)
         {
-            if (!HasState(layer, hash) || fade <= 0 || (hash == Stab && (offset < .33f || offset >= .6f)))
+            if (!HasState(layer, hash) || fade <= 0 || (hash == Stab && (offset < 0f || offset >= .6f)))
                 throw new InvalidOperationException("Unexpected TPS entry");
             ++fades;
             state = hash;
@@ -113,7 +115,9 @@ namespace ER2BayonetCharge
                 player.m_Animator.fades == 0 && GameObject.latest.emitter.shots == 1,
                 "Only the active view plays on the confirmed hit, with one impact");
             var layer = manager.activeOverrides[1];
-            Check(Math.Abs(layer.AnimationTime - .4f) < .0001f, "First sample at full extension");
+            Check(Math.Abs(layer.AnimationTime - .4f) < .0001f &&
+                layer.pos_weight.sqrMagnitude == 0 && layer.rot_weight.sqrMagnitude == 0,
+                "Contact starts from the current pose without an instant additive offset");
             player.isBleeding = true;
             Frame(dt:.26f);
             Check(Math.Abs(layer.AnimationTime - .6f) < .0001f && Logged("FPS layer active") &&
@@ -219,7 +223,69 @@ namespace ER2BayonetCharge
             manager = SetupWithdrawal(); Begin(); Frame(action:GameInput.Reload);
             Check(manager.plays == 0 && player.m_Animator.fades == 0 && Charge.Mode == Phase.Recovering,
                 "Cancelled charge has no finisher");
+            WithdrawalTimingTests();
+            WithdrawalRigTests();
             FPSAnimationCollection.fps_anims.Clear();
+        }
+
+        private static void WithdrawalTimingTests()
+        {
+            var manager = SetupWithdrawal();
+            LandHit();
+            var layer = manager.activeOverrides[1];
+            Frame(dt:.025f);
+            Check(Math.Abs(layer.pos_weight.z - .5f) < .0001f && layer.rot_weight.z > 0 &&
+                layer.rot_weight.z < layer.pos_weight.z, "The hands move in before the full rifle roll");
+            Frame(dt:.075f);
+            float brace = layer.AnimationTime;
+            Check(Math.Abs(brace - 13f/30f) < .0001f && layer.pos_weight.sqrMagnitude == 3f &&
+                layer.rot_weight.sqrMagnitude == 3f, "Brace on the steady extension through 100 ms");
+            Frame(dt:.16f);
+            Check(Math.Abs(layer.AnimationTime - .6f) < .0001f && layer.AnimationTime - brace > .16f,
+                "Pull through the native withdrawal by 260 ms");
+            Frame(dt:.185f);
+            Check(Math.Abs(layer.pos_weight.z - .5f) < .0001f &&
+                Math.Abs(layer.rot_weight.z - .5f) < .0001f, "Smooth return to the live weapon pose");
+
+            foreach (int fps in new[] { 24, 30, 60, 144 })
+            {
+                manager = SetupWithdrawal();
+                var other = manager.activeOverrides[0];
+                other.pos_weight = new Vector3(.1f, .3f, .7f);
+                other.rot_weight = new Vector3(.8f, .6f, .2f);
+                var target = LandHit();
+                layer = manager.activeOverrides[1];
+                float previous = layer.AnimationTime;
+                for (int tick = 1; tick < fps * .52f; ++tick)
+                {
+                    Frame(dt:1f/fps);
+                    float current = layer.AnimationTime;
+                    Check(current > previous && current < .8f && manager.activeOverrides.Contains(layer) &&
+                        layer.pos_weight.z >= 0 && layer.pos_weight.z <= 1 &&
+                        layer.rot_weight.z >= 0 && layer.rot_weight.z <= 1,
+                        "One forward pass through the contact frames at " + fps + " FPS");
+                    previous = current;
+                }
+                Frame(dt:1f/fps);
+                Check(manager.plays == 1 && manager.activeOverrides.Count == 1 &&
+                    manager.activeOverrides[0] == other && other.pos_weight.z == .7f && other.rot_weight.z == .2f &&
+                    target.deathCount == 1 && DamageFeedback.count == 1 && !canSprint && canShoot,
+                    "End on time without touching unrelated layers at " + fps + " FPS");
+            }
+
+            var rest = BepInEx.Config.timings["WindedSeconds"];
+            float saved = rest.Value;
+            rest.Value = .5f;
+            manager = SetupWithdrawal();
+            LandHit();
+            layer = manager.activeOverrides[1];
+            Frame(dt:.495f);
+            Check(layer.pos_weight.sqrMagnitude == 0 && layer.rot_weight.sqrMagnitude == 0 && !canSprint,
+                "Blend out before the shortest winded deadline");
+            Frame(dt:.005f);
+            Check(manager.activeOverrides.Count == 1 && canSprint && Charge.Mode == Phase.Ready,
+                "No extra recovery even at 0.5 seconds");
+            rest.Value = saved;
         }
     }
 }

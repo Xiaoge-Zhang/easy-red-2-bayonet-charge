@@ -72,9 +72,9 @@ try {
     $identity = $mod.Assembly.Name
     $attr = $entry.CustomAttributes | Where-Object { $_.AttributeType.FullName -ceq 'BepInEx.BepInPlugin' }
     $game = $entry.CustomAttributes | Where-Object { $_.AttributeType.FullName -ceq 'BepInEx.BepInProcess' }
-    if ($identity.Name -cne 'ER2BayonetCharge' -or $identity.Version.ToString() -cne '0.2.2.0' -or
+    if ($identity.Name -cne 'ER2BayonetCharge' -or $identity.Version.ToString() -cne '0.6.10.0' -or
         $entry.BaseType.FullName -cne 'BepInEx.Unity.IL2CPP.BasePlugin' -or
-        ($attr.ConstructorArguments.Value -join '|') -cne 'er2.bayonet.charge|Bayonet Charge|0.2.2' -or
+        ($attr.ConstructorArguments.Value -join '|') -cne 'er2.bayonet.charge|Bayonet Charge|0.6.10' -or
         ($game.ConstructorArguments.Value -join '|') -cne 'Easy Red 2.exe') {
         throw 'Unexpected assembly or BepInEx identity'
     }
@@ -82,13 +82,17 @@ try {
     $unexpected = $types.FullName | Where-Object {
         # Roslyn emits static data for the mapped interruption button array.
         $_ -cne '<Module>' -and $_ -cnotmatch '^<PrivateImplementationDetails>(/__StaticArrayInitTypeSize=\d+)?$' -and
-            $_ -cnotmatch '^ER2BayonetCharge\.(Charge(/TimingSlider)?|ChargeState|Plugin|Phase|TipSweep|HitAudio)(/<>.*)?$'
+            $_ -cnotmatch '^ER2BayonetCharge\.(Charge(/(TimingSlider|StrokeKey|StandingRig|StrokeArm|StrokeEdit|FpsGunBinding))?|ChargeState|Plugin|Phase|TipSweep|HitAudio|CorpseDriver|CorpsePose(/Bone)?)(/<>.*)?$'
     }
     if ($unexpected -or $mod.EntryPoint) { throw "Unexpected test or other types in plugin: $unexpected" }
 
     $load = $entry.Methods | Where-Object Name -CEQ 'Load'
     $registrations = @(Get-BayonetRegistrations $load)
-    if ($registrations.Count -ne 18) { throw "Expected 18 Harmony registrations, found $($registrations.Count)" }
+    if ($registrations.Count -ne 20) { throw "Expected 20 Harmony registrations, found $($registrations.Count)" }
+    Assert-BayonetTarget FPSGunManager LateUpdate '' System.Void '' AimFirstPerson
+    Assert-BayonetTarget Soldier LateUpdate '' System.Void '' AimThirdPerson
+    Assert-BayonetHandler AimFirstPerson System.Void FPSGunManager '__instance'
+    Assert-BayonetHandler AimThirdPerson System.Void Soldier '__instance'
     $movement = 'UnityEngine.Vector3,SoldierPose,System.Boolean,System.Single'
     Assert-BayonetTarget PlayerController Update '' System.Void Before After
     Assert-BayonetTarget SettingsGUI_V2 Update '' System.Void '' GameplaySettings
@@ -116,7 +120,7 @@ try {
     Assert-BayonetHandler ClearSettings System.Void SettingsGUI_V2 '__instance'
     Assert-BayonetHandler Boost System.Void 'Soldier,System.Single&' '__instance,__result'
     Assert-BayonetHandler AllowStaminaCost System.Boolean 'Soldier,System.Int32' '__instance,__0'
-    Assert-BayonetHandler Move System.Void 'Soldier,System.Boolean&' '__instance,__2'
+    Assert-BayonetHandler Move System.Void 'Soldier,UnityEngine.Vector3&,System.Boolean&' '__instance,__0,__2'
     Assert-BayonetHandler Trigger System.Boolean 'Soldier,System.Boolean' '__instance,__0'
     Assert-BayonetHandler Melee System.Boolean Soldier '__instance'
     Assert-BayonetHandler AllowVoiceChange System.Boolean Soldier '__instance'
@@ -130,7 +134,20 @@ try {
     $kills = 0
     $feedback = 0
     $withdrawalStarts = 0
+    $poseStarts = 0
+    $finalSteps = 0
+    $dipWrites = @()
+    $gunWrites = @()
+    $bodyCalls = @(
+        'CorpsePose/Bone.Hold.set_isKinematic','CorpsePose/Bone.Hold.set_detectCollisions',
+        'CorpsePose.Pose.MovePosition','CorpsePose.Pose.MoveRotation',
+        'CorpsePose.Release.set_detectCollisions','CorpsePose.Release.set_isKinematic','CorpsePose.Release.WakeUp',
+        'CorpsePose.TransferMomentum.set_velocity'
+    )
+    $observedBodyCalls = @()
     $fpsSeeks = 0
+    $fpsPositions = 0
+    $fpsRotations = 0
     $fpsPlays = 0
     $tpsFades = 0
     $voiceCalls = 0
@@ -162,6 +179,40 @@ try {
         foreach ($op in $method.Body.Instructions) {
             if ($op.Operand -isnot [Mono.Cecil.MemberReference]) { continue }
             $member = $op.Operand
+            if ($member.DeclaringType.FullName -ceq 'UnityEngine.CharacterController' -and $member.Name -ceq 'Move') {
+                if ($method.DeclaringType -ne $bridge -or $method.Name -cne 'AdvanceFinalStep' -or
+                    $member.FullName -cne 'UnityEngine.CollisionFlags UnityEngine.CharacterController::Move(UnityEngine.Vector3)') {
+                    throw "Unexpected collision controller move: $($method.FullName)"
+                }
+                ++$finalSteps
+            }
+            if ($member.DeclaringType.FullName -ceq 'UnityEngine.Transform' -and
+                $member.Name -cin 'set_position','set_rotation','set_localPosition','set_localRotation') {
+                $valid = ($method.Name -ceq 'AimAtChest' -and $member.Name -cin 'set_rotation','set_position') -or
+                    ($method.Name -cin 'RenderImpactDip','RestoreImpactDip' -and $member.Name -ceq 'set_localRotation') -or
+                    ($method.Name -ceq 'DrawFpsGun' -and $member.Name -cin 'set_rotation','set_position') -or
+                    ($method.Name -ceq 'RestoreFpsGun' -and $member.Name -cin 'set_localRotation','set_localPosition') -or
+                    ($method.Name -ceq 'SetStrokePose' -and $member.Name -cin 'set_rotation','set_position') -or
+                    ($method.Name -cin 'RestoreFinisherAim','RestoreStrokePose' -and $member.Name -cin 'set_localPosition','set_localRotation')
+                if (!$valid -or $method.DeclaringType -ne $bridge) { throw "Unexpected rig write in $($method.FullName)" }
+                if ($method.Name -cin 'RenderImpactDip','RestoreImpactDip') { $dipWrites += $method.Name }
+                if ($method.Name -cin 'DrawFpsGun','RestoreFpsGun') { $gunWrites += $member.Name }
+            }
+            if ($member.DeclaringType -eq $bridge -and $member.Name -ceq 'BeginCorpse') {
+                if ($method.DeclaringType -ne $bridge -or $method.Name -cne 'After' -or $kills -ne 1) {
+                    throw 'Corpse control must follow the single native contact kill'
+                }
+                ++$poseStarts
+            }
+            if ($member.DeclaringType.FullName -ceq 'UnityEngine.Rigidbody' -and $member.Name -cnotlike 'get_*') {
+                $site = "$($method.DeclaringType.FullName).$($method.Name).$($member.Name)"
+                $observedBodyCalls += $site -creplace '^ER2BayonetCharge\.',''
+            }
+            if ($method.DeclaringType.FullName -clike 'ER2BayonetCharge.Corpse*' -and
+                $member.DeclaringType.FullName -in 'UnityEngine.Transform','UnityEngine.Animator' -and
+                ($member.Name -like 'set_*' -or $member.Name -in 'Play','CrossFade','Rotate','Translate')) {
+                throw "Unexpected corpse transform or animator write: $($member.FullName)"
+            }
             if ($member.DeclaringType -eq $bridge -and $member.Name -ceq 'StartWithdrawal') {
                 if ($method.Name -cne 'After' -or $kills -ne 1) { throw 'Unexpected withdrawal entry' }
                 ++$withdrawalStarts
@@ -251,6 +302,10 @@ try {
             if ($method.DeclaringType -eq $bridge -and $op.OpCode.Name -ceq 'callvirt') {
                 if ($member.FullName -ceq 'System.Void AnimationOverrideLayer::set_startTime(System.Single)' -and
                     $method.Name -ceq 'SeekWithdrawal') { ++$fpsSeeks; continue }
+                if ($member.FullName -ceq 'System.Void AnimationOverrideLayer::set_pos_weight(UnityEngine.Vector3)' -and
+                    $method.Name -ceq 'SeekWithdrawal') { ++$fpsPositions; continue }
+                if ($member.FullName -ceq 'System.Void AnimationOverrideLayer::set_rot_weight(UnityEngine.Vector3)' -and
+                    $method.Name -ceq 'SeekWithdrawal') { ++$fpsRotations; continue }
                 if ($member.FullName -ceq 'System.Void HandheldItem/HandHeldAnims::set_IKWhenSprinting(System.Boolean)' -and
                     $method.Name -ceq 'ApplySupportGrip' -and $op.Previous.OpCode.Name -ceq 'ldc.i4.1') { continue }
                 if ($member.FullName -ceq 'System.Void HandheldItem::set_tpsAnims(HandheldItem/HandHeldAnims)' -and
@@ -284,9 +339,19 @@ try {
         }
     }
     if ($patches -ne 1 -or $kills -ne 1) { throw 'Expected a single patch helper and a single native contact kill site' }
+    if ($poseStarts -ne 1 -or (Compare-Object -CaseSensitive $bodyCalls $observedBodyCalls)) {
+        throw "Unexpected corpse pose entry or physics writes: $observedBodyCalls"
+    }
     if ($feedback -ne 1) { throw 'Expected a single native contact feedback call' }
-    if ($withdrawalStarts -ne 1 -or $fpsPlays -ne 1 -or $fpsSeeks -ne 1 -or $tpsFades -ne 2) {
-        throw 'Expected one post-kill entry, one FPS layer and seek, and TPS entry and return'
+    if ($finalSteps -ne 1 -or (Compare-Object -CaseSensitive @('RenderImpactDip','RestoreImpactDip') $dipWrites)) {
+        throw 'Expected a single collision-resolved step site and paired camera pitch writes'
+    }
+    if (Compare-Object -CaseSensitive @('set_position','set_rotation','set_localPosition','set_localRotation') $gunWrites) {
+        throw 'Expected a single paired render and restore for the FPS gun'
+    }
+    if ($withdrawalStarts -ne 1 -or $fpsPlays -ne 1 -or $fpsSeeks -ne 1 -or $tpsFades -ne 2 -or
+        $fpsPositions -ne 1 -or $fpsRotations -ne 1) {
+        throw 'Expected one post-kill entry, a single FPS overlay with time and blend weights, and TPS entry and return'
     }
     if ($hitEffects -ne 1 -or $hitLoads -ne 1 -or $hitProbes -ne 1) { throw 'Expected one impact preload, playback and source probe' }
     if ($voiceCalls -ne 1 -or $shoutGains -ne 1) { throw 'Expected one native speech request and one per-clip gain site' }
@@ -297,7 +362,7 @@ try {
             throw "Game member missing or changed: $($ref.FullName)"
         }
     }
-    Write-Output "Verified plugin identity, production types, 18 native Harmony targets, 15 callbacks, $($refs.Count) game references, Gameplay sliders, charge sprint guard, no added stamina costs, Body impact 2 at 1.2x, protected Charge speech without squad orders, explicit hit point and no direct health, injury or statistics writes."
+    Write-Output "Verified plugin identity, production types, 20 native Harmony targets, 17 callbacks, $($refs.Count) game references, scoped finisher pose and physics writes, Gameplay sliders, charge sprint guard, no added stamina costs, Body impact 2 at 1.2x, protected Charge speech without squad orders, explicit hit point and no direct health, injury or statistics writes."
 }
 finally {
     if ($api) { $api.Dispose() }

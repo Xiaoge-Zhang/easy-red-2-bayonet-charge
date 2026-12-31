@@ -7,14 +7,13 @@ using UnityEngine;
 // against the actual ER2 assembly and loader.
 namespace UnityEngine
 {
-    public partial class Transform { public Vector3 forward = Vector3.forward; }
     public partial class CharacterController { public bool enabled = true, isGrounded; }
     public partial struct Vector2 { public float x, y; }
     public static class Time
     {
         public static int frameCount;
         public static bool inFixedTimeStep;
-        public static float time, unscaledTime, deltaTime, timeScale = 1;
+        public static float time, unscaledTime, deltaTime, timeScale = 1, fixedDeltaTime = .02f;
     }
     public static class Application { public static bool isFocused = true; }
 }
@@ -97,8 +96,10 @@ public class HandheldItem : Component
     public HandHeldAnims tpsAnims = new();
     public Transform leftHandHoldPosition = new();
 }
-public class GenericGun : HandheldItem
+public partial class GenericGun : HandheldItem
 {
+    public bool genericSlot;
+    public bool UseGenericFPSJoint() => genericSlot;
     public string name = "Test rifle";
     public AttachmentBayonet integratedBayonet;
     public AttachmentBayonet blade = new();
@@ -149,6 +150,7 @@ public partial class Soldier
     public int health = 100, spent, deathCount;
     public float staminaCount = 100f, slowDownMovement_time;
     public SoldierPose Pose;
+    public Vector3 m_GroundNormal = Vector3.up;
     public float runSpeed = 4f;
     public GenericGun gun = new();
     public Vector3 velocity = Vector3.forward * 6f;
@@ -273,6 +275,8 @@ namespace BepInEx.Unity.IL2CPP
     {
         public Logging.ManualLogSource Log = new();
         public Config Config = new();
+        public T AddComponent<T>() where T : Component =>
+            (T)Activator.CreateInstance(typeof(T), new object[] { IntPtr.Zero });
         public abstract void Load();
         public abstract bool Unload();
     }

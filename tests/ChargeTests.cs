@@ -63,9 +63,12 @@ namespace ER2BayonetCharge
             forwardAxis = action == GameInput.MoveBack ? -1d : player.isSprinting ? 1d : 0d;
             Charge.Forward(ControllerAxis.LeftStickY, ref forwardAxis);
             sprintRequest = (pc.IsSprinting || player.isSprinting) && !player.isBleeding;
-            Charge.Move(player, ref sprintRequest);
+            Vector3 motion = new Vector3(.2f, -.8f, 1f);
+            Charge.Move(player, ref motion, ref sprintRequest);
             bool request = true;
-            Charge.Move(player, ref request);
+            Charge.Move(player, ref motion, ref request);
+            if (motion.y != -.8f || (forwardAxis != 0 && motion.z == 0))
+                throw new InvalidOperationException("Unexpected movement override");
             canSprint = request && Allowed(GameInput.Sprint);
             canShoot = Charge.Trigger(player, true) && Allowed(GameInput.Fire);
             canAim = Allowed(GameInput.Aim);
@@ -106,10 +109,11 @@ namespace ER2BayonetCharge
             Frame(during: () =>
             {
                 bool ai = true;
-                Charge.Move(far, ref ai);
+                var native = Vector3.forward;
+                Charge.Move(far, ref native, ref ai);
                 Check(ai && Allowed(GameInput.Reload), "Recovery leaves AI and reload alone");
                 bool movementRequest = true;
-                Charge.Move(player, ref movementRequest);
+                Charge.Move(player, ref native, ref movementRequest);
                 Check(!movementRequest && !Allowed(GameInput.Sprint), "Block both toggle and held sprint");
             });
             Check(!canSprint && canShoot && canAim && canMelee && speed == 1 && steering == 1,
@@ -218,7 +222,8 @@ namespace ER2BayonetCharge
                 {
                     var other = new Soldier();
                     bool ai = false;
-                    Charge.Move(other, ref ai);
+                    var native = Vector3.forward;
+                    Charge.Move(other, ref native, ref ai);
                     double lateral = -.25;
                     Charge.Forward(ControllerAxis.LeftStickX, ref lateral);
                     Check(!ai && lateral == -.25 && Charge.Mode == Phase.Charging, "No AI or lateral input override");
@@ -227,7 +232,8 @@ namespace ER2BayonetCharge
                 double idle = 0;
                 Charge.Forward(ControllerAxis.LeftStickY, ref idle);
                 bool request = false;
-                Charge.Move(player, ref request);
+                var native = Vector3.forward;
+                Charge.Move(player, ref native, ref request);
                 Check(!request && idle == 0 && Allowed(GameInput.Fire), "No hook leakage after Update");
                 Frame();
                 Check(Charge.Mode == Phase.Charging && sprintRequest && forwardAxis == 1, "Change view mid-charge");
@@ -532,7 +538,7 @@ namespace ER2BayonetCharge
         {
             var plugin = new Plugin();
             plugin.Load();
-            Check(Plugin.Ready && Harmony.Targets.Count == 18, "Expected hook set");
+            Check(Plugin.Ready && Harmony.Targets.Count == 20, "Expected hook set");
             TipTests.Run();
             Gestures();
             StanceAndAttachments();
@@ -551,6 +557,8 @@ namespace ER2BayonetCharge
             InjuryAndDeath();
             PoseTests();
             WithdrawalTests();
+            LowTargetTests();
+            CorpseTests();
             TimingSliderTests(plugin);
             StaminaTests();
             Check(plugin.Unload() && !Plugin.Ready && Harmony.Targets.Count == 0, "Plugin unload");

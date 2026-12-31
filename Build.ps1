@@ -1,5 +1,5 @@
 # Build a plugin from the source tree and locally installed game references.
-# The only output is bin\ER2BayonetCharge.dll in this checkout.
+# The plugin is written to bin\ER2BayonetCharge.dll. Test output goes to obj\.
 [CmdletBinding()]
 param(
     [Parameter(Mandatory = $true)]
@@ -44,7 +44,7 @@ $loader = Get-BayonetReference 'BepInEx\core' @('0Harmony','BepInEx.Core','BepIn
 $game = Get-BayonetReference 'BepInEx\interop' @('Assembly-CSharp','Il2Cppmscorlib','Il2CppSystem',
     'UnityEngine.CoreModule','UnityEngine.PhysicsModule','UnityEngine.AnimationModule','UnityEngine.AudioModule','UnityEngine.InputLegacyModule','Unity.InputSystem',
     'UnityEngine.UI','UnityEngine.UIModule','UnityEngine.TextRenderingModule','PhotonUnityNetworking','PhotonRealtime')
-$sources = @('Charge.cs', 'ChargePose.cs', 'ChargeSettings.cs', 'ChargeStamina.cs', 'ChargeState.cs', 'ChargeVoice.cs', 'HitAudio.cs', 'Plugin.cs', 'TipSweep.cs', 'Withdrawal.cs') | ForEach-Object { Join-Path $PSScriptRoot "src\$_" }
+$sources = Get-ChildItem -LiteralPath "$PSScriptRoot\src" -File -Filter '*.cs' | Sort-Object Name | ForEach-Object FullName
 New-Item -ItemType Directory -Force -Path $build | Out-Null
 & $Compiler @common /target:library "/out:$output" @runtime @loader @game @sources
 if ($LASTEXITCODE -ne 0) { throw 'Compilation failed. Installation unchanged.' }

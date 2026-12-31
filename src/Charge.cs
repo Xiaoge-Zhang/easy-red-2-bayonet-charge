@@ -34,6 +34,8 @@ namespace ER2BayonetCharge
 
         internal static void Reset(string reason = "reset")
         {
+            StopImpactDip();
+            ReleaseCorpse(reason);
             frame = -1;
             if (state.Weak) LogWindedEnd(reason, false);
             else if (state.Active)
@@ -63,6 +65,7 @@ namespace ER2BayonetCharge
 
         private static void Suspend()
         {
+            RestoreImpactDip();
             frame = -1;
             if (state.Pending) state.Reset();
             suspended = state.Active;
@@ -161,12 +164,17 @@ namespace ER2BayonetCharge
         internal static void Before(PlayerController __instance)
         {
             if (!Plugin.Ready || __instance != PlayerController.currentController) return;
+            RestoreImpactDip();
+            RestoreFinisherAim();
             frame = -1;
             ShoutPlaying();
             try
             {
                 if (!Solo(out int id)) { Reset("left solo battle"); return; }
                 if (Pause.IsPaused() || Time.timeScale <= 0f) { Suspend(); return; }
+                // A missing Unity callback must never leave a frozen body behind.
+                if (corpse != null && Time.frameCount - lastCorpseTick > 8)
+                    ReleaseCorpse("driver stopped updating");
                 var s = Soldier.CurrentControlledSoldierOrNull();
                 if (!OnFoot(s)) { Reset("soldier unavailable or off foot"); return; }
                 if (battleId != id || controller != __instance || owner != s)
@@ -291,6 +299,7 @@ namespace ER2BayonetCharge
                 ResetTravel(s);
                 boosts = turns = forwardSamples = skippedSprintCosts = 0;
                 notedWound = false;
+                ReleaseCorpse("new charge");
                 state.Start(maximumTime.Seconds, windedTime.Seconds);
                 Plugin.Notify("Bayonet charge");
                 Plugin.Info($"Charge started. View={(s.IsFPSPlayer() ? "first" : "third")}, crouched={crouched}, " +
@@ -302,7 +311,7 @@ namespace ER2BayonetCharge
 
         // No reliance on animated hands or the first-person camera's position.
         // The synthetic blade sits in front of the standing soldier in both views.
-        private static Vector3 Origin(Soldier s) => s.transform.position + Vector3.up * 1.16f;
+        private static Vector3 Origin(Soldier s) => s.transform.position + Vector3.up * ChargeState.TipHeight;
         private static Vector3 Tip(Vector3 origin, Soldier s)
         {
             var direction = s.transform.forward;
@@ -391,7 +400,7 @@ namespace ER2BayonetCharge
                 }
 
                 var victim = TipSweep.FindFirst(owner, origin, lastTip, tip, ChargeState.TipRadius,
-                    out bool blocked, out var contact);
+                    out bool blocked, out var contact, lastOrigin);
                 lastOrigin = origin;
                 lastTip = tip;
                 // Cover can block this hit while the soldier keeps moving.
@@ -402,15 +411,26 @@ namespace ER2BayonetCharge
                 // death routine once, without melee damage, manual stats or HP edits.
                 var attacker = owner;
                 var contactGun = rifle;
-                Finish("contact");
+                var hitPose = victim.Pose;
+                // Keep the two-handed sprint as the source of the body blend.
+                // The charge itself still ends before the native kill callback.
+                Finish("contact", handOffPose: true);
+                var poseTest = PrepareCorpse(attacker, victim, hitPose);
                 victim.Kill();
                 if (victim && victim.IsDead && attacker && attacker == Soldier.CurrentControlledSoldierOrNull())
                 {
-                    HitAudio.Contact();
+                    BeginCorpse(poseTest);
                     ReportContact(attacker, victim, contact);
                     StartWithdrawal(attacker, contactGun);
+                    if (execution != null) PlanFinalStep(contact - origin);
+                    if (execution == null) HitAudio.Contact();
+                    if (hitPose == SoldierPose.Crouch || hitPose == SoldierPose.Prone)
+                        Plugin.Info($"Bayonet hit {hitPose} at {contact.y - origin.y + ChargeState.TipHeight:F2} m above attacker feet.");
                 }
                 else Plugin.Info("Target no longer available or death unconfirmed. No extra hit was sent.");
+                // Only a live third-person withdrawal takes ownership of the pose.
+                // Exceptions above go through Disable -> Reset -> ClearPose.
+                if (!withdrawalAnimator) ClearPose();
             }
             catch (Exception e) { Plugin.Disable(e); }
         }
@@ -433,12 +453,12 @@ namespace ER2BayonetCharge
             }
         }
 
-        private static void Finish(string reason)
+        private static void Finish(string reason, bool handOffPose = false)
         {
             float duration = state.Seconds;
             if (!state.Finish()) return;
             windedStartedAt = Time.unscaledTime;
-            ClearPose();
+            if (!handOffPose) ClearPose();
             rifle = null;
             Plugin.Info($"Charge ended ({reason}) after {duration:F2}s. Forward={forwardSamples}, movement={boosts}, steering={turns}. " +
                 $"Winded started for {state.RestSeconds:0.#}s. Sprint costs skipped={skippedSprintCosts}. {StaminaStatus()}");
@@ -466,16 +486,25 @@ namespace ER2BayonetCharge
         // transform manually, synthesize key events or touch a sprint toggle.
         internal static void Forward(ControllerAxis __0, ref double __result)
         {
-            if (__0 != ControllerAxis.LeftStickY || !state.Active || !InFrame) return;
+            if (!InFrame) return;
+            // Brace the attacker through contact. The sprint slider still owns
+            // the deadline, and a deliberate combat action yields on this frame.
+            if (Planted && __0 is ControllerAxis.LeftStickX or ControllerAxis.LeftStickY)
+            { __result = 0d; return; }
+            if (__0 != ControllerAxis.LeftStickY || !state.Active) return;
             __result = 1d;
             ++forwardSamples;
         }
 
         // ER2 drops the sprint request on key-up and while bleeding. Override
         // just this frame's movement argument. Injury and death stay native.
-        internal static void Move(Soldier __instance, ref bool __2)
+        internal static void Move(Soldier __instance, ref Vector3 __0, ref bool __2)
         {
-            if ((state.Active || state.Weak) && Owns(__instance)) __2 = state.Active;
+            if ((!state.Active && !state.Weak) || !Owns(__instance)) return;
+            __2 = state.Active;
+            // Clear lingering horizontal movement after the dash without
+            // changing vertical movement, position or the soldier's physics.
+            if (Planted) { __0.x = 0f; __0.z = 0f; }
         }
         internal static bool Trigger(Soldier __instance, bool __0) =>
             !__0 || !state.Active || !Owns(__instance);

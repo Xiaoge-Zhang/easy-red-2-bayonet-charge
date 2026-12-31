@@ -137,9 +137,13 @@ namespace ER2BayonetCharge
                 var second = animator.runtimeAnimatorController;
                 Check(second && second != original && second != copy, "Reapply on switch to third person");
                 Contact();
+                Check(animator.runtimeAnimatorController == second && animator.state == Animator.Stab &&
+                    player.gun.tpsAnims.IKWhenSprinting && ai.runtimeAnimatorController == original,
+                    "Keep the bayonet sprint as the source of the body crossfade for " + controllerName);
+                Frame(dt:.51f);
                 Check(second.destroyed && animator.runtimeAnimatorController == original && !original.destroyed &&
                     player.gun.tpsAnims == saved,
-                    "Restore on contact");
+                    "Restore after withdrawal");
             }
 
             Init(); player.fps = false;

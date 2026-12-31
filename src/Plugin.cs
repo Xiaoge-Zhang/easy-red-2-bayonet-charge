@@ -7,11 +7,11 @@ using BepInEx.Unity.IL2CPP;
 using HarmonyLib;
 using UnityEngine;
 
-[assembly: AssemblyVersion("0.2.2.0")]
+[assembly: AssemblyVersion("0.6.10.0")]
 
 namespace ER2BayonetCharge
 {
-    [BepInPlugin(Id, "Bayonet Charge", "0.2.2")]
+    [BepInPlugin(Id, "Bayonet Charge", "0.6.10")]
     [BepInProcess("Easy Red 2.exe")]
     public sealed class Plugin : BasePlugin
     {
@@ -88,8 +88,21 @@ namespace ER2BayonetCharge
                     Hook(typeof(SettingsGUI_V2), "Update", null, nameof(Charge.GameplaySettings));
                 }
                 catch (Exception e) { Info("Gameplay sliders unavailable. Saved timings still apply. " + e.Message); }
+                try
+                {
+                    if (Config.Bind("Experimental", "ScriptedCorpse", true,
+                        "Synchronize the attacker's thrust and pull with the defeated soldier's stance and turn.").Value)
+                    {
+                        Charge.CorpseHost = AddComponent<CorpseDriver>();
+                        try { Hook(typeof(FPSGunManager), "LateUpdate", null, nameof(Charge.AimFirstPerson)); }
+                        catch (Exception e) { Info("FPS finisher alignment unavailable. " + e.Message); }
+                        try { Hook(typeof(Soldier), "LateUpdate", null, nameof(Charge.AimThirdPerson)); }
+                        catch (Exception e) { Info("TPS finisher alignment unavailable. " + e.Message); }
+                    }
+                }
+                catch (Exception e) { Info("Corpse test unavailable. " + e.Message); }
                 Ready = true;
-                Info($"0.2.2 ready. {installed} hooks installed. Solo only. Charge sprint cost disabled. Timings in Settings > Gameplay. Hit sound {HitAudio.SelectedSound}. Ctrl+F9 previews, Ctrl+F10 saves.");
+                Info($"0.6.10 ready. {installed} hooks installed. Solo only. Paired finisher={(Charge.CorpseHost ? "on" : "off")}. Accelerated standing thrust, impact transfer, lowered FPS thrust and dip. Timings in Settings > Gameplay. Hit sound {HitAudio.SelectedSound}. Ctrl+F9 previews, Ctrl+F10 saves.");
             }
             catch (Exception ex)
             {
@@ -117,6 +130,7 @@ namespace ER2BayonetCharge
             Ready = false;
             Charge.RemoveSettings();
             Charge.Reset("plugin unloaded");
+            Charge.CorpseHost = null;
             hooks?.UnpatchSelf();
             return true;
         }

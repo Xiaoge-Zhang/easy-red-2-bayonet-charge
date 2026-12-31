@@ -24,6 +24,12 @@ namespace ER2BayonetCharge
             var near = new Soldier { faction = "B" };
             var far = new Soldier { faction = "B" };
             var start = new Vector3(0, 0, 1.2f);
+            // These tests place the normal tip at Y=0 and the feet at Y=-1.16.
+            Collider AtHeight(Collider c, float aboveFeet)
+            {
+                c.transform.position += Vector3.up * (aboveFeet - ChargeState.TipHeight);
+                return c;
+            }
             int checks = 0;
             void Verify(string name, float end, Soldier expected, bool blocked, params Collider[] colliders)
             {
@@ -92,6 +98,80 @@ namespace ER2BayonetCharge
                     Body(new Soldier(), .6f), Body(near, 1.3f));
                 Verify("wall with no enemy", 3, null, true, Solid(2));
                 Verify("shaft alone does not kill", 1.2f, null, true, Body(near, .6f));
+
+                var prone = new Soldier { faction = "B", Pose = SoldierPose.Prone };
+                var crouched = new Soldier { faction = "B", Pose = SoldierPose.Crouch };
+                var ally = new Soldier { Pose = SoldierPose.Prone };
+                Collider Low(Soldier s, float z, float height = .22f, float x = 0) =>
+                    AtHeight(Body(s, z, x), height);
+                Verify("prone in starting overlap", 1.2f, prone, false, Low(prone, 1.27f));
+                Verify("starting low body before high moving contact", 3, prone, false,
+                    Body(near, 1.75f), Low(prone, 1.2f));
+                Verify("starting low body before farther high overlap", 3, prone, false,
+                    Body(far, 1.42f), Low(prone, 1.1f));
+                Verify("prone between frames", 3, prone, false, Low(prone, 2));
+                Verify("crouching between frames", 3, crouched, false, Low(crouched, 2, .7f));
+                Verify("low lateral graze", 3, crouched, false, Low(crouched, 2, .7f, .29f));
+                Verify("no wider than the normal tip", 3, null, false, Low(crouched, 2, .7f, .31f));
+                Verify("no extra forward reach", 1.6f, null, false, Low(prone, 1.92f));
+                Verify("no extra hit along the shaft", 1.2f, null, false, Low(prone, .7f));
+                Verify("very low prone body", 3, prone, false, Low(prone, 2, .06f));
+                Verify("no lower floor hit", 3, null, false, Low(prone, 2, -.13f));
+                Verify("standing legs ignored", 3, null, false, Low(near, 2, .72f));
+                Verify("standing legs do not mask a valid high hit", 3, far, false,
+                    Low(near, 1.65f), Body(far, 2.3f));
+                Verify("prone teammate wins low tie", 3, null, true, Low(prone, 2), Low(ally, 2));
+                Verify("crouched enemy behind prone teammate", 3, null, true,
+                    Low(crouched, 2.5f, .72f), Low(ally, 1.7f));
+                Verify("dead prone ally ignored", 3, prone, false,
+                    Low(new Soldier { Pose = SoldierPose.Prone, IsDead = true }, 1.7f), Low(prone, 2));
+                Verify("thin cover at knee level", 3, null, true,
+                    Low(prone, 2), AtHeight(Solid(.65f, 0, .02f), .23f));
+                Verify("low cover between tip and body", 3, null, true,
+                    Low(prone, 2), AtHeight(Solid(1.62f), .25f));
+                Verify("low cover in starting overlap", 1.2f, null, true,
+                    Low(prone, 1.2f), AtHeight(Solid(.65f), .28f));
+                Verify("low terrain never shields the normal tip", 3, near, false,
+                    Body(near, 2), AtHeight(Solid(1.2f), .06f));
+                Verify("ground grazing does not block a visible low hit", 3, prone, false,
+                    Low(prone, 2), AtHeight(Solid(1.2f), .02f));
+                Verify("wall before low hit", 3, null, true, Low(prone, 2), Solid(1.6f));
+                Verify("low hit before wall", 3, prone, false, Low(prone, 1.7f), Solid(2.4f));
+                Verify("low enemy beyond a friendly in the path", 3, null, true,
+                    Low(prone, 2), Low(ally, .6f));
+                owner.m_GroundNormal = new Vector3(0, 1, .2f).normalized;
+                Verify("prone on a downhill slope", 3, prone, false, Low(prone, 2, -.16f));
+                Verify("slope allowance cannot reach into a deep trench", 3, null, false, Low(prone, 2, -.5f));
+                owner.m_GroundNormal = Vector3.up;
+                // A moving player can pass the near side of a wall within a
+                // long update. Check cover from the interpolated impact pose.
+                void Moving(string name, Vector3 travel, Soldier expected, bool blocked, params Collider[] colliders)
+                {
+                    Physics.world = colliders;
+                    var result = TipSweep.FindFirst(owner, travel, start, start + travel,
+                        ChargeState.TipRadius, out bool obstructed, out _, Vector3.zero);
+                    if (result != expected || blocked != obstructed)
+                        throw new InvalidOperationException("Moving low tip: " + name);
+                    checks++;
+                }
+                Moving("low target behind short cover during long step", new Vector3(0, 0, 1.2f), null, true,
+                    Low(prone, 1.7f), AtHeight(Solid(.68f), .26f));
+                Moving("rising ground", new Vector3(0, .15f, .6f), crouched, false, Low(crouched, 1.82f, .72f));
+                Moving("descending ground", new Vector3(0, -.16f, .7f), prone, false, Low(prone, 1.91f, .10f));
+                Moving("diagonal charge", new Vector3(.36f, .02f, .7f), prone, false, Low(prone, 1.8f, .22f, .31f));
+                Moving("diagonal charge misses off-axis", new Vector3(.36f, .02f, .7f), null, false,
+                    Low(prone, 1.8f, .22f, -.30f));
+
+                var lowCrowd = new Collider[100];
+                foreach (float z in new[] { 1.2f, 2f })
+                {
+                    for (int i = 0; i < lowCrowd.Length; ++i)
+                    {
+                        lowCrowd[i] = AtHeight(Solid(z), .3f);
+                        lowCrowd[i].isTrigger = true;
+                    }
+                    Verify("saturated low contacts at " + z, 3, null, true, lowCrowd);
+                }
 
                 foreach (float depth in new[] { 1.2f, 1.8f, .6f })
                 {

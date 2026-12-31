@@ -15,6 +15,8 @@ namespace ER2BayonetCharge
         internal const float RampSeconds = .4f;
         internal const float MaxSpeed = 1.35f;
         internal const float TipRadius = .20f;
+        internal const float TipHeight = 1.16f;
+        internal const float GroundClearance = .04f;
         internal const float Reach = 1.30f;
         internal Phase Mode { get; private set; }
         internal bool Active => Mode == Phase.Charging;

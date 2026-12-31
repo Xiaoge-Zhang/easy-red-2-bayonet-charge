@@ -38,8 +38,24 @@ namespace UnityEngine
 
     public partial class Transform : Object
     {
-        public Transform parent;
-        public Vector3 position;
+        private Transform owner;
+        public Transform parent
+        {
+            get => owner;
+            set
+            {
+                if (owner == value) return;
+                owner?.children.Remove(this);
+                owner = value;
+                owner?.children.Add(this);
+            }
+        }
+        public Vector3 position
+        {
+            get => relative && parent ? parent.position + parent.rotation * localPosition : localPosition;
+            set => localPosition = relative && parent
+                ? Quaternion.Inverse(parent.rotation) * (value - parent.position) : value;
+        }
         public bool IsChildOf(Transform other)
         {
             for (var node = this; node; node = node.parent)
@@ -128,6 +144,75 @@ namespace UnityEngine
             return n;
         }
 
+        private static Vector3 ClosestOnAxis(Vector3 top, Vector3 bottom, Vector3 point) =>
+            new(top.x, Math.Clamp(point.y, bottom.y, top.y), top.z);
+
+        public static int OverlapCapsuleNonAlloc(Vector3 top, Vector3 bottom, float radius,
+            Il2CppReferenceArray<Collider> buffer, int mask, QueryTriggerInteraction triggers)
+        {
+            if (top.x != bottom.x || top.z != bottom.z)
+                throw new InvalidOperationException("Fixture requires a vertical capsule.");
+            if (top.y < bottom.y) (top, bottom) = (bottom, top);
+            int n = 0;
+            foreach (var c in world)
+            {
+                if (!c || (c.isTrigger && triggers != QueryTriggerInteraction.Collide)) continue;
+                Vector3 point = c.transform.position;
+                float r = c.radius + radius;
+                if ((point - ClosestOnAxis(top, bottom, point)).sqrMagnitude > r * r) continue;
+                buffer[n++] = c;
+                if (n == buffer.Length) break;
+            }
+            return n;
+        }
+
+        // Solve |delta - velocity * t| = r. The horizontal projection keeps
+        // its original speed so hits on slopes use the full 3D travel distance.
+        private static float EntryDistance(Vector3 delta, Vector3 velocity, float r)
+        {
+            float a = velocity.sqrMagnitude;
+            float b = Vector3.Dot(delta, velocity);
+            float disc = b * b - a * (delta.sqrMagnitude - r * r);
+            if (a == 0 || b < 0 || disc < 0) return float.PositiveInfinity;
+            return (b - (float)Math.Sqrt(disc)) / a;
+        }
+
+        public static int CapsuleCastNonAlloc(Vector3 top, Vector3 bottom, float radius, Vector3 direction,
+            Il2CppStructArray<RaycastHit> buffer, float length, int mask, QueryTriggerInteraction triggers)
+        {
+            if (top.x != bottom.x || top.z != bottom.z)
+                throw new InvalidOperationException("Fixture requires a vertical capsule.");
+            if (top.y < bottom.y) (top, bottom) = (bottom, top);
+            if (Math.Abs(direction.sqrMagnitude - 1f) > .0001f || length <= 0)
+                throw new InvalidOperationException("Invalid cast direction or length.");
+            Vector3 horizontal = new(direction.x, 0, direction.z);
+            int n = 0;
+            foreach (var c in world)
+            {
+                if (!c || (c.isTrigger && triggers != QueryTriggerInteraction.Collide)) continue;
+                Vector3 point = c.transform.position;
+                float r = c.radius + radius;
+                if ((point - ClosestOnAxis(top, bottom, point)).sqrMagnitude <= r * r) continue;
+
+                // Earliest entry into the two rounded ends or the finite side.
+                float t = Math.Min(EntryDistance(point - top, direction, r),
+                                   EntryDistance(point - bottom, direction, r));
+                Vector3 lateral = new(point.x - top.x, 0, point.z - top.z);
+                float side = EntryDistance(lateral, horizontal, r);
+                if (side >= 0 && side < t)
+                {
+                    float y = point.y - direction.y * side;
+                    if (y >= bottom.y && y <= top.y) t = side;
+                }
+                if (t > length) continue;
+                Vector3 step = direction * t;
+                Vector3 axis = ClosestOnAxis(top + step, bottom + step, point);
+                buffer[n++] = new RaycastHit { collider = c, distance = t, point = c.ClosestPoint(axis) };
+                if (n == buffer.Length) break;
+            }
+            return n;
+        }
+
         public static int RaycastNonAlloc(Vector3 origin, Vector3 direction, Il2CppStructArray<RaycastHit> buffer,
             float length, int mask, QueryTriggerInteraction triggers) =>
             SphereCastNonAlloc(origin, 0f, direction, buffer, length, mask, triggers);
@@ -142,7 +227,13 @@ public partial class Soldier : Creature
     public bool HasSurrended() => surrendered;
 }
 public class Target : Soldier { }
-public class BodyPart : Component { public Creature unit; public Creature GetUnit() => unit; }
+public enum BodyPartType { auto_detect, chest, head, arm_l, arm_r, leg_l, leg_r }
+public class BodyPart : Component
+{
+    public Creature unit;
+    public BodyPartType bodyPart;
+    public Creature GetUnit() => unit;
+}
 public static partial class ResourcesManager
 {
     public static bool IsUnknown(string faction) => faction == "Unknown";

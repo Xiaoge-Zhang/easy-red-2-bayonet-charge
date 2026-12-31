@@ -24,16 +24,11 @@ namespace UnityEngine
     {
         private readonly List<Transform> children = new();
         public GameObject gameObject;
-        public string name => gameObject.name;
+        public string name => gameObject?.name ?? "";
         public int childCount => children.Count;
         public Transform GetChild(int index) => children[index];
-        public T GetComponent<T>() where T : Object => gameObject.GetComponent<T>();
-        public void SetParent(Transform target, bool worldPositionStays)
-        {
-            parent?.children.Remove(this);
-            parent = target;
-            target?.children.Add(this);
-        }
+        public T GetComponent<T>() where T : Object => gameObject?.GetComponent<T>();
+        public void SetParent(Transform target, bool worldPositionStays) => parent = target;
     }
     public class RectTransform : Transform
     {
